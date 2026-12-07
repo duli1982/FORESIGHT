@@ -1,0 +1,29 @@
+{
+  // "Terminal → Run Task → FORESIGHT: start dev server" — or just press F5 (see launch.json).
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "FORESIGHT: start dev server",
+      "type": "shell",
+      "command": "npm run start:vscode",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "vite",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": {
+          "activeBegin": true,
+          "beginsPattern": "VITE",
+          "endsPattern": "ready in"
+        }
+      },
+      "presentation": { "reveal": "always", "panel": "dedicated" }
+    },
+    {
+      "label": "FORESIGHT: run tests",
+      "type": "shell",
+      "command": "npm test",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

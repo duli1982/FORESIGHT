@@ -20,6 +20,17 @@ npm run dev        # opens http://localhost:5180
 
 Node.js 18 or newer is required.
 
+### In VS Code
+
+Open the `FORESIGHT` folder and press **F5** (or Run → Start Debugging → *Run FORESIGHT (Edge)*).
+VS Code installs packages if needed, starts the dev server and opens the app at http://localhost:5180.
+Stop it with the trash-can icon on the *FORESIGHT: start dev server* terminal.
+
+> **Don't use the Live Server extension ("Go Live") or open `index.html` directly.**
+> The app is TypeScript and must be compiled by Vite; without it the browser shows a blank page
+> with the console error *"Expected a JavaScript-or-Wasm module script… MIME type application/octet-stream"*.
+> FORESIGHT now shows a short "needs its dev server" message in that case.
+
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the app with live reload |

@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --open",
+    "start:vscode": "npm install --no-audit --no-fund && vite --port 5180 --strictPort",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

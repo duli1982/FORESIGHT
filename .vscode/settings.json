@@ -1,0 +1,4 @@
+{
+  // FORESIGHT runs through Vite: press F5 or run `npm run dev`. Live Server ("Go Live") cannot run it.
+  "typescript.tsdk": "node_modules/typescript/lib"
+}

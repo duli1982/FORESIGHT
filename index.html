@@ -9,5 +9,20 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // If the app hasn't rendered after a few seconds, the page was most likely opened without Vite
+      // (e.g. VS Code Live Server or double-clicking index.html). Explain how to start it properly.
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        if (!root || root.childElementCount > 0) return;
+        root.innerHTML =
+          '<div style="font:15px/1.6 system-ui,sans-serif;color:#eef1f5;background:#0b0e13;min-height:100vh;padding:48px">' +
+          '<h1 style="font-size:22px;margin:0 0 8px">FORESIGHT needs its dev server</h1>' +
+          '<p style="color:#9aa3af;max-width:640px">This page was opened without Vite (for example with the Live Server extension or by opening index.html directly), so the TypeScript app can’t start.</p>' +
+          '<p style="margin-top:16px">In VS Code press <b>F5</b>, or run this in the terminal from the FORESIGHT folder:</p>' +
+          '<pre style="background:#1b212a;padding:12px 14px;border-radius:8px;display:inline-block">npm install\nnpm run dev</pre>' +
+          '<p style="color:#9aa3af">Then open <b>http://localhost:5180</b>.</p></div>';
+      }, 4000);
+    </script>
   </body>
 </html>

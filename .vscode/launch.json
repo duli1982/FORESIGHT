@@ -1,0 +1,24 @@
+{
+  // Press F5: starts the Vite dev server, then opens FORESIGHT in Microsoft Edge.
+  // Do NOT use the Live Server extension ("Go Live") for this project: it serves the
+  // TypeScript source as-is and the page stays blank.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run FORESIGHT (Edge)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://localhost:5180",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "FORESIGHT: start dev server"
+    },
+    {
+      "name": "Run FORESIGHT (Chrome)",
+      "type": "chrome",
+      "request": "launch",
+      "url": "http://localhost:5180",
+      "webRoot": "${workspaceFolder}",
+      "preLaunchTask": "FORESIGHT: start dev server"
+    }
+  ]
+}
