@@ -102,6 +102,35 @@ describe('Excel export import', () => {
     expect(dataset.actuals.every((a) => a.slaBreachPct === 0.05)).toBe(true);
   });
 
+  it('splits recruiters from sourcers and counts who is active, joined and left', () => {
+    const { dataset } = buildDatasetFromExports(requisitions(), hires());
+    const ls = dataset.actuals.filter((a) => a.teamId === 'life-science').at(-1)!;
+    // The shared sourcer is part of the delivery FTE, and less than half of it here.
+    expect(ls.sourcerFte).toBeGreaterThan(0);
+    expect(ls.sourcerFte!).toBeLessThan(ls.recruiterFte / 2);
+
+    const r = dataset.roster!;
+    const rec = r.roles.find((x) => x.role === 'recruiter')!;
+    const src = r.roles.find((x) => x.role === 'sourcer')!;
+    expect(rec.confirmed).toBe(3); // A, B and C; "Gone" stopped in 2024
+    expect(src.confirmed).toBe(1);
+    // One sourcer, split across the two sectors: 1 FTE in total.
+    expect(Object.values(src.fteByTeam).reduce((a, b) => a + b, 0)).toBeCloseTo(1, 1);
+    expect(Object.keys(src.fteByTeam).sort()).toEqual(['healthcare', 'life-science']);
+    // Recruiter C replaced "Gone" in Jan 2025: one joiner and one leaver, in the right quarters.
+    expect(r.quarters.find((q) => q.quarter === '2025 Q1' && q.role === 'recruiter')!.joined).toBe(1);
+    expect(r.quarters.find((q) => q.quarter === '2025 Q1' && q.role === 'recruiter')!.joinedByTeam).toEqual({ healthcare: 1 });
+    expect(r.quarters.find((q) => q.quarter === '2024 Q4' && q.role === 'recruiter')!.left).toBe(1);
+    expect(JSON.stringify(r)).not.toMatch(/Recruiter|Sourcer S/);
+  });
+
+  it('counts a person named as both recruiter and sourcer on a requisition once', () => {
+    const rows = requisitions().map((row) => ({ ...row, 'sourcer full name': row['recruiter full name'] }));
+    const { dataset } = buildDatasetFromExports(rows);
+    expect(dataset.roster!.roles.find((x) => x.role === 'sourcer')!.confirmed).toBe(0);
+    expect(dataset.actuals.every((a) => a.sourcerFte === 0)).toBe(true);
+  });
+
   it('rejects an export without usable requisitions', () => {
     expect(() => buildDatasetFromExports([{ 'approved date': null, 'mapped business sector': '' }])).toThrow(/Too few/);
   });

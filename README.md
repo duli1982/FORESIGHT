@@ -151,6 +151,11 @@ then opens the **Story** page. Notes on the estimates:
 - **Recruiter FTE**: everyone named as recruiter or sourcer on a requisition that is open in a month counts as one FTE,
   split across sectors by their share of open requisitions.
 - **Attrition**: people who stop appearing on any requisition, as a monthly share (12-month average).
+- **Recruiters vs sourcers**: `recruiter full name` and `sourcer full name` are kept apart. The **People on the account**
+  card (Data and Story pages) shows who is active now per role and sector, FTE per sector, the sourcing share, and joiners
+  and leavers per quarter. "Active" = named on an open requisition *and* on one approved in the last 3 months; "joined" =
+  first requisition; "left" = no new requisition for 3+ months (moves to another account count too). A person named in
+  both roles on the same requisition counts once, as recruiter. Only counts are stored, never names.
 - **Effort per requisition**: one CoE-wide figure, calibrated so the last 12 months average 80% load. Utilisation is
   therefore relative: it shows which teams and months are heavier than usual, not an absolute timesheet figure.
 - A trailing month that is incomplete in the export is left out; at most the last 36 months are used.

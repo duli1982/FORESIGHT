@@ -17,7 +17,7 @@
  *
  * Everything runs in the browser: names are only used to count people and never leave this module.
  */
-import type { Dataset, MonthlyActual, Process, Team } from '../types';
+import type { Dataset, MonthlyActual, Process, Roster, StaffRole, Team } from '../types';
 import { PRODUCTIVE_HOURS, aiAdoption } from '../engine/ai';
 import { addMonths, fmtMonth, mean } from '../engine/util';
 import { PROCESSES, SKILLS } from './sampleData';
@@ -98,8 +98,11 @@ interface Req {
   filled: boolean;
   openings: number;
   hired: number;
-  people: string[];
+  /** Who worked on it. A person named as both recruiter and sourcer counts once, as recruiter. */
+  people: { name: string; role: Role }[];
 }
+
+export type Role = StaffRole;
 
 /** How one FORESIGHT field was derived, for the preview shown before the data is used. */
 export interface FieldMapping {
@@ -144,7 +147,11 @@ function readRequisitions(rows: Row[]): { reqs: Req[]; skipped: number } {
       continue;
     }
     const status = String(r[c.status] ?? '').trim().toLowerCase();
-    const people = [r[c.recruiter], r[c.sourcer]].map((p) => String(p ?? '').trim()).filter(Boolean);
+    const recruiter = String(r[c.recruiter] ?? '').trim();
+    const sourcer = String(r[c.sourcer] ?? '').trim();
+    const people: Req['people'] = [];
+    if (recruiter) people.push({ name: recruiter, role: 'recruiter' });
+    if (sourcer && sourcer !== recruiter) people.push({ name: sourcer, role: 'sourcer' });
     reqs.push({
       team: titleCase(sector),
       approved,
@@ -152,7 +159,7 @@ function readRequisitions(rows: Row[]): { reqs: Req[]; skipped: number } {
       filled: status === 'filled',
       openings: Math.max(1, toNum(r[c.openings])),
       hired: toNum(r[c.hired]),
-      people: [...new Set(people)],
+      people,
     });
   }
   return { reqs, skipped };
@@ -198,12 +205,12 @@ export function buildDatasetFromExports(requisitionRows: Row[], hireRows?: Row[]
   const teamStart = new Map(teamNames.map((t) => [t, monthOf(new Date(Math.min(...reqs.filter((r) => r.team === t).map((r) => r.approved.getTime()))))]));
 
   // ---- Per month: demand, hires, time-to-fill, and who was working on which team.
-  type Cellm = { reqs: number; hires: number; ttf: number[]; fte: number };
+  type Cellm = { reqs: number; hires: number; ttf: number[]; fte: number; sourcerFte: number };
   const grid = new Map<string, Cellm>();
   const cell = (team: string, m: string) => {
     const k = `${team}|${m}`;
     let v = grid.get(k);
-    if (!v) grid.set(k, (v = { reqs: 0, hires: 0, ttf: [], fte: 0 }));
+    if (!v) grid.set(k, (v = { reqs: 0, hires: 0, ttf: [], fte: 0, sourcerFte: 0 }));
     return v;
   };
   for (const r of reqs) {
@@ -219,28 +226,23 @@ export function buildDatasetFromExports(requisitionRows: Row[], hireRows?: Row[]
     }
   }
 
-  // People active per month (an open requisition that month), split across teams by open-req share.
-  // Window starts 12 months early so attrition has a baseline.
+  // People active per month (an open requisition that month). Each person is one FTE, split across
+  // role × team by their share of open requisitions. Window starts 12 months early so attrition has a baseline.
   const activeByMonth = new Map<string, Set<string>>();
   const everyone = new Set<string>();
   for (let m = addMonths(firstMonth, -12); m <= lastMonth; m = addMonths(m, 1)) {
-    const s = monthStart(m).getTime();
-    const e = monthEnd(m).getTime();
-    const load = new Map<string, Map<string, number>>();
-    for (const r of reqs) {
-      if (r.approved.getTime() > e || (r.closed && r.closed.getTime() < s)) continue;
-      for (const p of r.people) {
-        const byTeam = load.get(p) ?? new Map<string, number>();
-        byTeam.set(r.team, (byTeam.get(r.team) ?? 0) + 1);
-        load.set(p, byTeam);
-      }
-    }
+    const load = openLoad(reqs, m);
     activeByMonth.set(m, new Set(load.keys()));
     if (m < firstMonth) continue;
-    for (const [p, byTeam] of load) {
+    for (const [p, byKey] of load) {
       everyone.add(p);
-      const total = [...byTeam.values()].reduce((a, b) => a + b, 0);
-      for (const [team, n] of byTeam) cell(team, m).fte += n / total;
+      const total = [...byKey.values()].reduce((a, b) => a + b, 0);
+      for (const [key, n] of byKey) {
+        const [role, team] = splitKey(key);
+        const c = cell(team, m);
+        c.fte += n / total;
+        if (role === 'sourcer') c.sourcerFte += n / total;
+      }
     }
   }
 
@@ -280,7 +282,7 @@ export function buildDatasetFromExports(requisitionRows: Row[], hireRows?: Row[]
     const teamSla = sla ? teamMonths.map((m) => sla.get(`${name}|${m}`)).filter(Boolean) : [];
     const avgSla = teamSla.length ? teamSla.reduce((a, s) => a + s!.missed, 0) / teamSla.reduce((a, s) => a + s!.total, 0) : DEFAULT_SLA;
     const rows = teamMonths.map((m) => {
-      const c = grid.get(`${name}|${m}`) ?? { reqs: 0, hires: 0, ttf: [], fte: 0 };
+      const c = grid.get(`${name}|${m}`) ?? { reqs: 0, hires: 0, ttf: [], fte: 0, sourcerFte: 0 };
       if (c.ttf.length) lastTtf = median(c.ttf);
       const s = sla?.get(`${name}|${m}`);
       return {
@@ -289,6 +291,7 @@ export function buildDatasetFromExports(requisitionRows: Row[], hireRows?: Row[]
         requisitions: c.reqs,
         hires: c.hires,
         recruiterFte: Math.max(0.1, Math.round(c.fte * 10) / 10),
+        sourcerFte: Math.round(c.sourcerFte * 10) / 10,
         timeToFill: Math.round(lastTtf * 10) / 10,
         attritionRate: Math.round(attrition(m) * 1000) / 1000,
         slaBreachPct: Math.round((s && s.total >= 3 ? s.missed / s.total : avgSla) * 1000) / 1000,
@@ -345,14 +348,16 @@ export function buildDatasetFromExports(requisitionRows: Row[], hireRows?: Row[]
       { field: 'Hires', source: 'no of hired, by closed month', estimated: false },
       { field: 'Time-to-fill', source: 'approved → closed days, filled requisitions', estimated: false },
       { field: 'Recruiter FTE', source: 'recruiters and sourcers with open requisitions, split by share', estimated: true },
+      { field: 'Sourcer FTE', source: 'sourcer full name (part of recruiter FTE), same method', estimated: true },
       { field: 'Recruiter attrition', source: 'people who stop appearing on requisitions', estimated: true },
       { field: 'SLA breach', source: hireRows ? 'hires export: ttf country met/missed' : 'not in this export: 5% default', estimated: !hireRows },
       { field: 'Effort per requisition', source: `${hoursPerReq} h, calibrated to ${Math.round(CALIBRATION_LOAD * 100)}% average load`, estimated: true },
     ],
   };
 
+  const roster = buildRoster(reqs, asOf, firstData);
   return {
-    dataset: { teams, actuals, processes: scaleProcesses(teams, actuals, asOf), skills: SKILLS, asOf, source: 'imported' },
+    dataset: { teams, actuals, processes: scaleProcesses(teams, actuals, asOf), skills: SKILLS, asOf, source: 'imported', roster },
     report,
   };
 }
@@ -375,4 +380,97 @@ function scaleProcesses(teams: Team[], actuals: MonthlyActual[], asOf: string): 
     teamId: bySize[i % bySize.length].id,
     monthlyVolume: Math.max(1, Math.round(p.monthlyVolume * scale)),
   }));
+}
+
+const splitKey = (k: string) => k.split('|') as [Role, string];
+
+/** Per person: open requisitions in month m, counted per "role|team". */
+function openLoad(reqs: Req[], m: string): Map<string, Map<string, number>> {
+  const s = monthStart(m).getTime();
+  const e = monthEnd(m).getTime();
+  const load = new Map<string, Map<string, number>>();
+  for (const r of reqs) {
+    if (r.approved.getTime() > e || (r.closed && r.closed.getTime() < s)) continue;
+    for (const p of r.people) {
+      const byKey = load.get(p.name) ?? new Map<string, number>();
+      const key = `${p.role}|${r.team}`;
+      byKey.set(key, (byKey.get(key) ?? 0) + 1);
+      load.set(p.name, byKey);
+    }
+  }
+  return load;
+}
+
+const quarterOf = (m: string) => `${m.slice(0, 4)} Q${Math.floor((Number(m.slice(5, 7)) - 1) / 3) + 1}`;
+export const ROSTER_RECENT_MONTHS = 3;
+
+/**
+ * Who is on the account now, by role and team, and who joined or left per quarter.
+ * A person's main role is the one they are named in most often. Names stay inside this function.
+ */
+export function buildRoster(reqs: Req[], asOf: string, firstData: string): Roster {
+  type P = { counts: Record<Role, number>; first: string; last: string; firstTeams: Map<string, number> };
+  const people = new Map<string, P>();
+  const sorted = [...reqs].sort((a, b) => a.approved.getTime() - b.approved.getTime());
+  for (const r of sorted) {
+    const m = monthOf(r.approved);
+    if (m > asOf) continue;
+    for (const p of r.people) {
+      let x = people.get(p.name);
+      if (!x) people.set(p.name, (x = { counts: { recruiter: 0, sourcer: 0 }, first: m, last: m, firstTeams: new Map() }));
+      x.counts[p.role]++;
+      x.last = m;
+      if (m <= addMonths(x.first, 2)) x.firstTeams.set(r.team, (x.firstTeams.get(r.team) ?? 0) + 1);
+    }
+  }
+  const mainRole = (x: P): Role => (x.counts.sourcer > x.counts.recruiter ? 'sourcer' : 'recruiter');
+  const recentFrom = addMonths(asOf, -(ROSTER_RECENT_MONTHS - 1));
+  const load = openLoad(reqs, asOf);
+
+  const roles = (['recruiter', 'sourcer'] as Role[]).map((role) => {
+    const fteByTeam: Record<string, number> = {};
+    let namedOnOpen = 0;
+    let confirmed = 0;
+    for (const [name, x] of people) {
+      if (mainRole(x) === role && load.has(name)) {
+        namedOnOpen++;
+        if (x.last >= recentFrom) confirmed++;
+      }
+      // FTE in this role: every confirmed person's open-requisition share in this role, whatever their main role.
+      const byKey = load.get(name);
+      if (!byKey || x.last < recentFrom) continue;
+      const total = [...byKey.values()].reduce((a, b) => a + b, 0);
+      for (const [key, n] of byKey) {
+        const [r, team] = splitKey(key);
+        if (r === role) fteByTeam[slug(team)] = (fteByTeam[slug(team)] ?? 0) + n / total;
+      }
+    }
+    for (const k of Object.keys(fteByTeam)) fteByTeam[k] = Math.round(fteByTeam[k] * 10) / 10;
+    return { role, namedOnOpen, confirmed, fteByTeam };
+  });
+
+  // Last 8 quarters up to the as-of quarter. Joiners in the first 3 months of data were already there.
+  const quarters: Roster['quarters'] = [];
+  const qs: string[] = [];
+  for (let m = asOf; qs.length < 8; m = addMonths(m, -3)) if (!qs.includes(quarterOf(m))) qs.unshift(quarterOf(m));
+  const leaverCutoff = addMonths(asOf, -ROSTER_RECENT_MONTHS); // no new requisition for 3+ months
+  for (const q of qs) {
+    for (const role of ['recruiter', 'sourcer'] as Role[]) {
+      const joinedByTeam: Record<string, number> = {};
+      let joined = 0;
+      let left = 0;
+      for (const x of people.values()) {
+        if (mainRole(x) !== role) continue;
+        if (quarterOf(x.first) === q && x.first > addMonths(firstData, 2)) {
+          joined++;
+          const team = [...x.firstTeams.entries()].sort((a, b) => b[1] - a[1])[0][0];
+          joinedByTeam[slug(team)] = (joinedByTeam[slug(team)] ?? 0) + 1;
+        }
+        if (quarterOf(x.last) === q && x.last <= leaverCutoff) left++;
+      }
+      quarters.push({ quarter: q, role, joined, left, joinedByTeam });
+    }
+  }
+  const bothRoles = [...people.values()].filter((x) => x.counts.recruiter > 0 && x.counts.sourcer > 0).length;
+  return { asOf, recentMonths: ROSTER_RECENT_MONTHS, roles, quarters, bothRoles };
 }

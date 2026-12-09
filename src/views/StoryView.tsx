@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../state';
 import { Card, PageHead, utilSeverity, SeverityIcon } from '../components/common';
 import { FanChart } from '../components/charts';
+import { PeopleCard } from '../components/PeopleCard';
 import { buildStory, parseStory, storyFacts, type StoryNarrative } from '../engine/story';
 import { generateBrief, geminiMode } from '../ai/gemini';
 import { fanSeries } from './helpers';
@@ -136,7 +137,7 @@ export default function StoryView({ goData }: { goData: () => void }) {
                     <td className="r">{Math.round(t.hiresLast12)}</td>
                     <td className="r">{Math.round(t.ttfLast12)}d{t.ttfPrev12 ? <span className="tiny"> (was {Math.round(t.ttfPrev12)})</span> : null}</td>
                     <td className="r">{fmtPct(t.slaLast12)}</td>
-                    <td className="r">{t.fteLast12.toFixed(1)}</td>
+                    <td className="r">{t.fteLast12.toFixed(1)}{t.sourcerFteLast12 !== null && <span className="tiny"> ({t.sourcerFteLast12.toFixed(1)} sourcing)</span>}</td>
                     <td><span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}><SeverityIcon severity={sev} />{fmtPct(t.peakUtilNext12)} · {fmtMonth(t.peakUtilMonth)}</span></td>
                   </tr>
                 );
@@ -150,6 +151,8 @@ export default function StoryView({ goData }: { goData: () => void }) {
           </p>
         )}
       </Card>
+
+      <PeopleCard data={data} />
 
       {narrative && (
         <Card title="Evidence" sub="The only facts Gemini was allowed to use">

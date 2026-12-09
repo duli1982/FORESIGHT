@@ -3,7 +3,7 @@
  * (the next 12 months of the active scenario). Every sentence is built from computed numbers,
  * and the same numbers become the numbered facts Gemini may cite when it writes the narrative.
  */
-import type { Dataset, Month, Projection } from '../types';
+import type { Dataset, Month, Projection, Roster } from '../types';
 import type { Fact } from '../ai/prompt';
 import type { Warning } from './warnings';
 import { SUSTAINABLE_UTIL } from './ai';
@@ -21,6 +21,8 @@ export interface TeamStory {
   ttfPrev12: number | null;
   slaLast12: number;
   fteLast12: number;
+  /** Sourcing part of fteLast12, when the import knows it. */
+  sourcerFteLast12: number | null;
   fteChange: number | null; // relative change vs previous 12 months
   peakUtilNext12: number;
   peakUtilMonth: Month;
@@ -72,6 +74,7 @@ function windowStats(data: Dataset, teamId: string, from: Month, to: Month) {
     ttf: w((r) => r.timeToFill, (r) => r.hires),
     sla: w((r) => r.slaBreachPct, (r) => r.hires),
     fte: mean(rows.map((r) => r.recruiterFte)),
+    sourcerFte: rows.some((r) => r.sourcerFte !== undefined) ? mean(rows.map((r) => r.sourcerFte ?? 0)) : null,
   };
 }
 
@@ -101,6 +104,7 @@ export function buildStory(data: Dataset, proj: Projection, warnings: Warning[])
       ttfPrev12: full ? prev.ttf : null,
       slaLast12: last?.sla ?? 0,
       fteLast12: last?.fte ?? 0,
+      sourcerFteLast12: last?.sourcerFte ?? null,
       fteChange: full && last ? pct(last.fte, prev.fte) : null,
       peakUtilNext12: utils[peak] ?? 0,
       peakUtilMonth: nextMonths[peak] ?? asOf,
@@ -157,7 +161,7 @@ export function buildStory(data: Dataset, proj: Projection, warnings: Warning[])
     periodNext: [nextMonths[0], nextMonths.at(-1)!],
     teams,
     coe,
-    happened: happenedSentences(coe, teams),
+    happened: [...happenedSentences(coe, teams), ...(data.roster ? rosterSentences(data.roster, (id) => data.teams.find((x) => x.id === id)?.name ?? id) : [])],
     willHappen: willHappenSentences(coe, teams, warnings),
   };
 }
@@ -222,7 +226,7 @@ export function storyFacts(s: Story, data: Dataset, scenarioName: string): Fact[
     ...s.willHappen.map((x) => `Forecast: ${x}`),
     ...s.teams.map(
       (t) =>
-        `${t.name}: last 12 months ${Math.round(t.reqsLast12)} requisitions${t.reqsPrev12 !== null ? ` (prior year ${Math.round(t.reqsPrev12)})` : ''}, ${Math.round(t.hiresLast12)} hires, ${Math.round(t.ttfLast12)} days to fill, ${fmtPct(t.slaLast12)} missed the goal, about ${t.fteLast12.toFixed(1)} recruiter FTE; next 12 months about ${Math.round(t.reqsNext12)} requisitions, peak load ${fmtPct(t.peakUtilNext12)} in ${fmtMonth(t.peakUtilMonth)}.`,
+        `${t.name}: last 12 months ${Math.round(t.reqsLast12)} requisitions${t.reqsPrev12 !== null ? ` (prior year ${Math.round(t.reqsPrev12)})` : ''}, ${Math.round(t.hiresLast12)} hires, ${Math.round(t.ttfLast12)} days to fill, ${fmtPct(t.slaLast12)} missed the goal, about ${t.fteLast12.toFixed(1)} delivery FTE${t.sourcerFteLast12 !== null ? ` (${t.sourcerFteLast12.toFixed(1)} of it sourcing)` : ''}; next 12 months about ${Math.round(t.reqsNext12)} requisitions, peak load ${fmtPct(t.peakUtilNext12)} in ${fmtMonth(t.peakUtilMonth)}.`,
     ),
   ];
   if (data.meta) lines.push(`Estimated, not measured: ${data.meta.mapping.filter((m) => m.estimated).map((m) => m.field.toLowerCase()).join(', ')}.`);
@@ -256,4 +260,25 @@ export function parseStory(raw: string, facts: Fact[], model: string): StoryNarr
   const story = { headline: String(obj.headline ?? ''), happened: list(obj.happened), willHappen: list(obj.willHappen), actions: list(obj.actions), model };
   if (!story.headline || !story.happened.length || !story.willHappen.length) throw new Error('The model response was incomplete.');
   return story;
+}
+
+/** Plain sentences about sourcing for the Story page and Gemini facts. */
+export function rosterSentences(r: Roster, teamName: (id: string) => string): string[] {
+  const src = r.roles.find((x) => x.role === 'sourcer')!;
+  const rec = r.roles.find((x) => x.role === 'recruiter')!;
+  const fte = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+  const top = Object.entries(src.fteByTeam).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const out = [
+    `${src.confirmed} sourcers (${fte(src.fteByTeam).toFixed(1)} FTE) and ${rec.confirmed} recruiters (${fte(rec.fteByTeam).toFixed(1)} FTE) are active, most sourcing in ${top.map(([id, n]) => `${teamName(id)} ${n.toFixed(1)}`).join(', ')}.`,
+  ];
+  const yearQs = r.quarters.filter((q) => q.role === 'sourcer').slice(-4);
+  const joined = yearQs.reduce((a, q) => a + q.joined, 0);
+  const left = yearQs.slice(0, -1).reduce((a, q) => a + q.left, 0);
+  if (joined || left) out.push(`Over the last 4 quarters ${joined} sourcers were added and ${left} stopped appearing on new requisitions.`);
+  const latest = yearQs.at(-1);
+  if (latest?.joined) {
+    const where = Object.entries(latest.joinedByTeam).map(([id, n]) => `${n} on ${teamName(id)}`).join(', ');
+    out.push(`${latest.joined} sourcer${latest.joined === 1 ? ' was' : 's were'} added in ${latest.quarter} (${where}).`);
+  }
+  return out;
 }

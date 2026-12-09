@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../state';
 import { Card, PageHead } from '../components/common';
+import { PeopleCard } from '../components/PeopleCard';
 import { CSV_TEMPLATE } from '../data/importCsv';
 import { loadFiles, type LoadResult } from '../data/loadFiles';
 import { fmtMonth, fmtPct } from '../engine/util';
@@ -14,6 +15,8 @@ export default function DataView({ onLoaded }: { onLoaded?: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; notes?: string[] } | null>(null);
   const latest = [...data.actuals].sort((a, b) => b.month.localeCompare(a.month) || a.teamId.localeCompare(b.teamId)).slice(0, data.teams.length * 3);
+
+  const hasSourcing = data.actuals.some((a) => a.sourcerFte !== undefined);
 
   const load = async (files: File[]) => {
     setBusy(true);
@@ -94,6 +97,9 @@ hires,time_to_fill,attrition_rate,sla_breach_pct`}</pre>
       </div>
 
       {preview && <ImportPreview preview={preview} onAccept={accept} onCancel={() => setPreview(null)} />}
+      {preview && <PeopleCard data={preview.dataset} />}
+
+      {!preview && <PeopleCard data={data} />}
 
       {data.meta && !preview && (
         <Card title="How your data was read" sub={data.meta.label}>
@@ -104,13 +110,13 @@ hires,time_to_fill,attrition_rate,sla_breach_pct`}</pre>
       <Card title={`Current dataset: ${data.source === 'sample' ? 'sample' : 'yours'}`} sub={`${data.actuals.length} rows · ${data.teams.length} teams · as of ${fmtMonth(data.asOf)} · latest 3 months shown`}>
         <table className="data">
           <thead>
-            <tr><th>Month</th><th>Team</th><th className="r">Requisitions</th><th className="r">Hires</th><th className="r">Recruiter FTE</th><th className="r">Time-to-fill</th><th className="r">Attrition</th><th className="r">SLA breach</th></tr>
+            <tr><th>Month</th><th>Team</th><th className="r">Requisitions</th><th className="r">Hires</th><th className="r">Recruiter FTE</th>{hasSourcing && <th className="r">of which sourcing</th>}<th className="r">Time-to-fill</th><th className="r">Attrition</th><th className="r">SLA breach</th></tr>
           </thead>
           <tbody>
             {latest.map((a) => (
               <tr key={`${a.month}-${a.teamId}`}>
                 <td>{fmtMonth(a.month)}</td><td>{teamName(a.teamId)}</td><td className="r">{a.requisitions}</td><td className="r">{a.hires}</td>
-                <td className="r">{a.recruiterFte.toFixed(1)}</td><td className="r">{a.timeToFill.toFixed(0)}d</td><td className="r">{fmtPct(a.attritionRate, 1)}</td><td className="r">{fmtPct(a.slaBreachPct)}</td>
+                <td className="r">{a.recruiterFte.toFixed(1)}</td>{hasSourcing && <td className="r">{(a.sourcerFte ?? 0).toFixed(1)}</td>}<td className="r">{a.timeToFill.toFixed(0)}d</td><td className="r">{fmtPct(a.attritionRate, 1)}</td><td className="r">{fmtPct(a.slaBreachPct)}</td>
               </tr>
             ))}
           </tbody>

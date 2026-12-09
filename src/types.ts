@@ -23,7 +23,9 @@ export interface MonthlyActual {
   teamId: string;
   requisitions: number; // requisitions opened that month
   hires: number;
-  recruiterFte: number;
+  recruiterFte: number; // whole delivery team (recruiters + sourcers)
+  /** Of recruiterFte, the part that is sourcing (only known for imported ATS exports). */
+  sourcerFte?: number;
   timeToFill: number; // days
   attritionRate: number; // monthly share of recruiters who left (0–1)
   slaBreachPct: number; // share of reqs breaching SLA (0–1)
@@ -62,6 +64,30 @@ export interface Dataset {
   source: 'sample' | 'imported';
   /** How an imported dataset was derived (shown on the Data and Story pages). */
   meta?: DatasetMeta;
+  /** Recruiters vs sourcers, from imported ATS exports. */
+  roster?: Roster;
+}
+
+export type StaffRole = 'recruiter' | 'sourcer';
+
+/** Who is on the account, derived from who is named on requisitions. Counts only: no names. */
+export interface Roster {
+  asOf: Month;
+  /** "Confirmed active" = named on a requisition approved in this many most recent months. */
+  recentMonths: number;
+  roles: {
+    role: StaffRole;
+    /** People whose main role this is and who are named on a requisition open in the as-of month. */
+    namedOnOpen: number;
+    /** Of those, people with a requisition approved recently: the stricter, likelier count. */
+    confirmed: number;
+    /** FTE of confirmed people in this role, per team id (each person = 1 FTE, split by open requisitions). */
+    fteByTeam: Record<string, number>;
+  }[];
+  /** Joiners (first requisition) and leavers (no new requisition since) per quarter, by main role. */
+  quarters: { quarter: string; role: StaffRole; joined: number; left: number; joinedByTeam: Record<string, number> }[];
+  /** People named as recruiter on some requisitions and sourcer on others. */
+  bothRoles: number;
 }
 
 export interface DatasetMeta {
