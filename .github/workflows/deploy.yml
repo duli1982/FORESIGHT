@@ -25,11 +25,11 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: 0c77e203e8476b22e9015efc628b7785
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: 24 # ships npm 11, which wrote package-lock.json (npm 10 rejects it)
           cache: npm
 
       - name: Install
