@@ -11,11 +11,9 @@ import type { ReskillPlan } from '../engine/skills';
 import type { PremortemResult } from '../engine/premortem';
 import { describeScenario } from '../engine/scenarios';
 import { fmtEur, fmtMonth, fmtPct, sum } from '../engine/util';
+import type { Fact } from './prompt';
 
-export interface Fact {
-  id: string;
-  text: string;
-}
+export { buildPrompt, type Fact } from './prompt';
 
 export interface Recommendation {
   title: string;
@@ -69,26 +67,6 @@ export function buildFacts({ data, proj, warnings, radar, reskill, premortem }: 
   facts.push(`About ${fmtPct(reskill.redeployable)} of recruiter time currently spent on declining manual skills can be redeployed.`);
   facts.push(`Pre-mortem: ${fmtPct(premortem.failureProbability)} of simulated futures miss the capacity goal; main cause: ${premortem.modes[0]?.label.toLowerCase()} (${fmtPct(premortem.modes[0]?.shareAsMainCause ?? 0)} of failures).`);
   return facts.map((text, i) => ({ id: `F${i + 1}`, text }));
-}
-
-export function buildPrompt(facts: Fact[]): { system: string; user: string } {
-  const system = [
-    'You are the strategy advisor to the head of a recruitment Centre of Excellence.',
-    'Write a concise, decisive brief for senior leadership.',
-    'Use ONLY the numbered facts provided. Never invent numbers. Every recommendation must cite the fact IDs it relies on.',
-    'Prefer actions that change the future over descriptions of the past.',
-  ].join(' ');
-  const user = [
-    'FACTS:',
-    ...facts.map((f) => `${f.id}: ${f.text}`),
-    '',
-    'Return JSON only, with this exact shape:',
-    '{"headline": string (max 15 words),',
-    ' "situation": string (2-3 sentences),',
-    ' "recommendations": [{"title": string, "why": string, "evidence": ["F1",...], "impact": string, "horizon": "Now" | "Next quarter" | "This year"}] (3 to 5 items, most urgent first),',
-    ' "watchlist": [string] (2-4 signals leadership should watch monthly)}',
-  ].join('\n');
-  return { system, user };
 }
 
 /** Parse and sanitise a model response into a Brief; throws if it is unusable. */

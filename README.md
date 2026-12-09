@@ -52,9 +52,38 @@ Stop it with the trash-can icon on the *FORESIGHT: start dev server* terminal.
 
 Without a key, the Executive Brief uses a built-in rule-based writer, so the app is fully usable either way.
 
-> ⚠️ This is a browser app: anyone who can open the running app can read the key.
-> Keep it on your machine (`npm run dev`). Before hosting it for others, move the Gemini call
-> behind a small server or proxy.
+The `.env` key is used **only by `npm run dev`** on your machine. Production builds never contain it;
+the published site calls Gemini through the server function described below.
+
+---
+
+## Published site (Cloudflare Pages)
+
+Live at **https://foresight-f09.pages.dev** (Cloudflare Pages project `foresight`).
+
+```
+browser ──POST /api/brief { facts }──► functions/api/brief.ts ──(GEMINI_API_KEY secret)──► Gemini
+```
+
+- The Gemini key is an **encrypted Cloudflare secret**, not part of the website. Visitors can't see it.
+- [`functions/api/brief.ts`](functions/api/brief.ts) only accepts FORESIGHT facts (≤ 40, ≤ 500 characters each)
+  and always uses the fixed brief prompt, so it can't be used as a general Gemini proxy. Other sites can't call it.
+- `wrangler.toml` holds the project settings; `GEMINI_MODEL` can be changed there.
+
+**Publish an update** (after `npx wrangler login` once):
+
+```powershell
+npm run deploy
+```
+
+**Change the Gemini key** (e.g. after rotating it in Google AI Studio):
+
+```powershell
+npx wrangler pages secret put GEMINI_API_KEY --project-name foresight
+```
+
+> This machine has a global `NODE_ENV=development` variable. `vite.config.ts` overrides it for builds,
+> so `npm run build` always produces a real production build.
 
 ---
 
@@ -115,7 +144,9 @@ Imported data is kept in the browser's local storage until you reset to the samp
 ```
 src/
   engine/      forecasting, simulation, warnings, radar, skills, pre-mortem, ledger (+ tests)
-  ai/          Gemini client and the executive-brief builder
+  ai/          Gemini client, shared prompt and the executive-brief builder
+functions/
+  api/brief.ts Cloudflare Pages Function: writes the brief with Gemini on the server
   data/        sample dataset and CSV import
   components/  SVG charts and shared UI
   views/       one file per page

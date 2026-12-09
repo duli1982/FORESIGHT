@@ -1,52 +1,41 @@
 /**
- * Minimal Gemini client (Google Generative Language REST API, v1beta).
- * Sends a system instruction + one user message and returns the text of the first candidate.
+ * Gemini access for the app, in one of two modes:
+ *  - 'direct'  local development (`npm run dev`) with a key in .env: the browser calls Gemini itself.
+ *  - 'server'  the published site: the browser calls /api/brief, a Cloudflare Pages Function that
+ *              holds the key as an encrypted secret, so the key never reaches visitors.
+ *  - 'off'     local development without a key: the rule-based writer is used.
  */
 import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
+import { callGemini } from './geminiCall';
+import { buildPrompt, type Fact } from './prompt';
 
-const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
+export type GeminiMode = 'direct' | 'server' | 'off';
 
-export function geminiConfigured(): boolean {
-  return GEMINI_API_KEY.trim().length > 0;
+export function geminiMode(): GeminiMode {
+  if (!import.meta.env.DEV) return 'server';
+  return GEMINI_API_KEY.trim() ? 'direct' : 'off';
 }
 
-export async function generate(system: string, user: string, opts: { json?: boolean; signal?: AbortSignal } = {}): Promise<string> {
-  if (!geminiConfigured()) throw new Error('No Gemini API key configured (see src/config.ts).');
-  const res = await fetch(`${ENDPOINT}/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+/** Ask Gemini for a brief built from the given facts. Returns the raw model text and the model used. */
+export async function generateBrief(facts: Fact[], signal?: AbortSignal): Promise<{ text: string; model: string }> {
+  const mode = geminiMode();
+  if (mode === 'off') throw new Error('No Gemini API key configured (see .env or src/config.ts).');
+  if (mode === 'direct') {
+    const { system, user } = buildPrompt(facts);
+    return { text: await callGemini({ apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, system, user, json: true, signal }), model: GEMINI_MODEL };
+  }
+  const res = await fetch('/api/brief', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
-    signal: opts.signal,
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: {
-        temperature: 0.3,
-        // Generous limit: "thinking" models spend part of it on reasoning before answering.
-        maxOutputTokens: 8192,
-        ...(opts.json ? { responseMimeType: 'application/json' } : {}),
-      },
-    }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ facts }),
+    signal,
   });
-
-  if (!res.ok) {
-    // Surface Google's error message but never echo the key.
-    let message = `${res.status} ${res.statusText}`;
-    try {
-      const body = await res.json();
-      if (body?.error?.message) message = `${res.status}: ${body.error.message}`;
-    } catch {
-      /* keep status text */
-    }
-    throw new Error(`Gemini request failed — ${message}`);
-  }
-
-  const body = await res.json();
-  const text: string | undefined = body?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('');
-  if (!text) {
-    const reason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'empty response';
-    throw new Error(`Gemini returned no text (${reason}).`);
-  }
-  return text;
+  const body = (await res.json().catch(() => ({}))) as { text?: string; model?: string; error?: string };
+  if (!res.ok || !body.text) throw new Error(body.error ?? `Brief service error (${res.status}).`);
+  return { text: body.text, model: body.model ?? 'gemini' };
 }
 
-export { GEMINI_MODEL };
+export function geminiLabel(): string {
+  const mode = geminiMode();
+  return mode === 'direct' ? `Gemini · ${GEMINI_MODEL}` : mode === 'server' ? 'Gemini · via secure server' : 'Gemini key not set';
+}

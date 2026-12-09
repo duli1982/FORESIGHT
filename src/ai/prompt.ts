@@ -1,0 +1,34 @@
+/**
+ * The brief prompt, shared by the browser (local dev) and the Cloudflare function
+ * (production), so both send Gemini exactly the same instructions.
+ * No imports: this file must bundle cleanly on its own for the server.
+ */
+
+export interface Fact {
+  id: string;
+  text: string;
+}
+
+/** Limits the server enforces so the endpoint can only be used to write FORESIGHT briefs. */
+export const MAX_FACTS = 40;
+export const MAX_FACT_CHARS = 500;
+
+export function buildPrompt(facts: Fact[]): { system: string; user: string } {
+  const system = [
+    'You are the strategy advisor to the head of a recruitment Centre of Excellence.',
+    'Write a concise, decisive brief for senior leadership.',
+    'Use ONLY the numbered facts provided. Never invent numbers. Every recommendation must cite the fact IDs it relies on.',
+    'Prefer actions that change the future over descriptions of the past.',
+  ].join(' ');
+  const user = [
+    'FACTS:',
+    ...facts.map((f) => `${f.id}: ${f.text}`),
+    '',
+    'Return JSON only, with this exact shape:',
+    '{"headline": string (max 15 words),',
+    ' "situation": string (2-3 sentences),',
+    ' "recommendations": [{"title": string, "why": string, "evidence": ["F1",...], "impact": string, "horizon": "Now" | "Next quarter" | "This year"}] (3 to 5 items, most urgent first),',
+    ' "watchlist": [string] (2-4 signals leadership should watch monthly)}',
+  ].join('\n');
+  return { system, user };
+}

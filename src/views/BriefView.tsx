@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useApp } from '../state';
 import { Card, PageHead } from '../components/common';
-import { buildFacts, buildPrompt, parseBrief, rulesBrief, type Brief } from '../ai/brief';
-import { generate, geminiConfigured, GEMINI_MODEL } from '../ai/gemini';
+import { buildFacts, parseBrief, rulesBrief, type Brief } from '../ai/brief';
+import { generateBrief, geminiMode } from '../ai/gemini';
 
 function briefAsText(b: Brief, facts: { id: string; text: string }[]): string {
   return [
@@ -27,7 +27,7 @@ export default function BriefView() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const hasKey = geminiConfigured();
+  const hasKey = geminiMode() !== 'off';
 
   const run = async () => {
     setError(null);
@@ -40,9 +40,8 @@ export default function BriefView() {
     abort.current = new AbortController();
     setLoading(true);
     try {
-      const { system, user } = buildPrompt(facts);
-      const raw = await generate(system, user, { json: true, signal: abort.current.signal });
-      setBrief(parseBrief(raw, facts, GEMINI_MODEL));
+      const { text, model } = await generateBrief(facts, abort.current.signal);
+      setBrief(parseBrief(text, facts, model));
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
       setError(`${(e as Error).message} Showing the rule-based brief instead.`);

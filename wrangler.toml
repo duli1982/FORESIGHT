@@ -1,0 +1,10 @@
+# Cloudflare Pages settings for FORESIGHT.
+# Deploy:  npm run deploy
+# The Gemini key is NOT stored here: it's an encrypted secret on Cloudflare
+#   npx wrangler pages secret put GEMINI_API_KEY --project-name foresight
+name = "foresight"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"

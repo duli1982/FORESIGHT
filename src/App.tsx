@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { PRESETS, useApp } from './state';
 import { addMonths, fmtMonth } from './engine/util';
 import { monthDiff } from './engine/model';
-import { geminiConfigured, GEMINI_MODEL } from './ai/gemini';
+import { geminiLabel, geminiMode } from './ai/gemini';
 import CommandView from './views/CommandView';
 import WorkforceView from './views/WorkforceView';
 import ScenariosView from './views/ScenariosView';
@@ -68,7 +68,7 @@ export default function App() {
         ))}
         <div className="rail-foot">
           <div><span className="dot" style={{ background: data.source === 'sample' ? 'var(--warning)' : 'var(--good)' }} />{data.source === 'sample' ? 'Sample data' : 'Your data'} · as of {fmtMonth(data.asOf)}</div>
-          <div style={{ marginTop: 4 }}><span className="dot" style={{ background: geminiConfigured() ? 'var(--good)' : 'var(--text-muted)' }} />{geminiConfigured() ? `Gemini · ${GEMINI_MODEL}` : 'Gemini key not set'}</div>
+          <div style={{ marginTop: 4 }}><span className="dot" style={{ background: geminiMode() !== 'off' ? 'var(--good)' : 'var(--text-muted)' }} />{geminiLabel()}</div>
         </div>
       </nav>
 
