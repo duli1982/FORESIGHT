@@ -70,7 +70,12 @@ browser ──POST /api/brief { facts }──► functions/api/brief.ts ──(G
   and always uses the fixed brief prompt, so it can't be used as a general Gemini proxy. Other sites can't call it.
 - `wrangler.toml` holds the project settings; `GEMINI_MODEL` can be changed there.
 
-**Publish an update** (after `npx wrangler login` once):
+**Publish an update:** just push to `main`. The GitHub Action in
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) runs the tests, builds and deploys.
+It needs the repository secret `CLOUDFLARE_API_TOKEN` (Cloudflare token with *Account → Cloudflare Pages → Edit*);
+without it the Action tests and builds but skips the deploy. Watch runs under the repo's **Actions** tab.
+
+Manual deploy from your machine (after `npx wrangler login` once):
 
 ```powershell
 npm run deploy
