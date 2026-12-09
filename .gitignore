@@ -7,3 +7,7 @@ tsconfig.tsbuildinfo
 .claude/settings.local.json
 .wrangler
 .dev.vars
+
+# Real ATS exports must never reach this public repository
+*.xlsx
+*.xls

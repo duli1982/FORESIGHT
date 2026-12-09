@@ -96,6 +96,7 @@ npx wrangler pages secret put GEMINI_API_KEY --project-name foresight
 
 | Module | What it answers |
 |---|---|
+| **Story** | What happened in the last 12 months and what will happen in the next 12, in plain sentences, per team and for the whole CoE. Gemini can retell it with citations to the computed facts. |
 | **Command center** | Where are we, and where will we be? Drag the **time-travel slider** to any month up to Dec 2028 and every number moves with it. |
 | **Workforce planning** | Demand, utilisation, capacity gap and time-to-fill per team, with 80% uncertainty ranges and a 12-month hiring plan. |
 | **Scenario simulator** | What happens if demand surges, budgets shrink, AI moves faster or attrition spikes? Five prepared futures plus your own. |
@@ -105,7 +106,7 @@ npx wrangler pages secret put GEMINI_API_KEY --project-name foresight
 | **Future skills** | Skills gap heatmap to 2028 and a reskilling plan that moves people from declining manual work into rising skills. |
 | **Executive brief** | Gemini writes a leadership brief from numbered facts only. Every recommendation cites its facts, and invented citations are removed. |
 | **Decision ledger** | Log forecasts, record decisions, enter actuals; FORESIGHT scores its own calibration over time. |
-| **Data** | Import your own monthly CSV export; a template is provided. |
+| **Data** | Drop raw ATS exports (Excel) or a monthly CSV. Shows how each field was read, and which ones are estimates, before the data is used. |
 
 ## How the model works
 
@@ -116,7 +117,7 @@ Demand (requisitions) ─► Workload (hours, net of AI) ─► Capacity (FTE ×
       ─► Gap vs sustainable 85% load ─► Time-to-fill · cost · shortage risk · skills
 ```
 
-- **Forecast** ([`src/engine/forecast.ts`](src/engine/forecast.ts)): multiplicative seasonality plus a damped linear trend, with uncertainty that widens with the horizon.
+- **Forecast** ([`src/engine/forecast.ts`](src/engine/forecast.ts)): multiplicative seasonality plus a damped linear trend, with uncertainty that widens with the horizon. Built for messy real data: the trend uses the last 24 months, a step change (e.g. a business unit shrinking) is followed rather than extrapolated, seasonal patterns are kept only as far as they stand out from noise, and the level can't drift below half or above double the recent level.
 - **Simulation** ([`src/engine/model.ts`](src/engine/model.ts)): 400 Monte Carlo runs per scenario. Each run draws demand strength, attrition and AI adoption speed. Leavers are backfilled after a 2-month hiring lead time, up to the budgeted headcount.
 - **AI adoption** ([`src/engine/ai.ts`](src/engine/ai.ts)): an S-curve from ~12% today towards 85%. Each team has an "AI ceiling", the share of its hours AI can remove.
 - **Shortfall vs net balance**: the CoE total nets teams against each other. *Shortfall* only counts teams that are short, because capacity rarely moves freely between teams.
@@ -132,7 +133,34 @@ All assumptions are plain constants with comments, so they can be tuned:
 
 ## Using your own data
 
-On the **Data** page, drop a CSV with one row per team per month:
+Everything is read inside the browser. Nothing is uploaded, and only monthly totals per team are kept
+(in the browser's local storage, until you reset to the sample).
+
+### Raw ATS exports (Excel)
+
+On the **Data** page, drop these together:
+
+| Export | Needed columns | Gives |
+|---|---|---|
+| Requisitions, one row per requisition (e.g. *new openings trended.xlsx*) | `approved date`, `mapped business sector`, `original openings`; uses `closed date`, `req status`, `no of hired`, `recruiter full name`, `sourcer full name` | Requisitions, hires, time-to-fill per sector and month; recruiter FTE and attrition **estimated** from who works on open requisitions |
+| Hires, one row per hire (e.g. *hires by.xlsx*), optional | `hired date`, `mapped business sector`, `ttf country met/missed` | Share of hires that missed the time-to-fill goal |
+
+FORESIGHT shows a preview of how it read every field (measured or estimated) before the data replaces the sample,
+then opens the **Story** page. Notes on the estimates:
+
+- **Recruiter FTE**: everyone named as recruiter or sourcer on a requisition that is open in a month counts as one FTE,
+  split across sectors by their share of open requisitions.
+- **Attrition**: people who stop appearing on any requisition, as a monthly share (12-month average).
+- **Effort per requisition**: one CoE-wide figure, calibrated so the last 12 months average 80% load. Utilisation is
+  therefore relative: it shows which teams and months are heavier than usual, not an absolute timesheet figure.
+- A trailing month that is incomplete in the export is left out; at most the last 36 months are used.
+- AI radar and future skills keep their template processes and skills, with volumes scaled to your demand.
+
+Logic: [`src/data/importExcel.ts`](src/data/importExcel.ts), tested in `importExcel.test.ts`.
+
+### FORESIGHT's own CSV
+
+One row per team per month:
 
 ```
 month,team,requisitions,hires,recruiter_fte,time_to_fill,attrition_rate,sla_breach_pct
@@ -142,7 +170,8 @@ month,team,requisitions,hires,recruiter_fte,time_to_fill,attrition_rate,sla_brea
 Required columns are `month`, `team`, `requisitions` and `recruiter_fte`. Rates can be written `0.015` or `1.5%`.
 Use 24 or more months per team so seasonality can be learned. Team names that match the sample teams
 reuse their assumptions; new teams get defaults that you can edit in `sampleData.ts`.
-Imported data is kept in the browser's local storage until you reset to the sample.
+
+**Never commit real exports to this repository**: it is public.
 
 ## Project layout
 
@@ -150,12 +179,12 @@ Imported data is kept in the browser's local storage until you reset to the samp
 src/
   engine/      forecasting, simulation, warnings, radar, skills, pre-mortem, ledger (+ tests)
   ai/          Gemini client, shared prompt and the executive-brief builder
-functions/
-  api/brief.ts Cloudflare Pages Function: writes the brief with Gemini on the server
-  data/        sample dataset and CSV import
+  data/        sample dataset, CSV import and Excel export import
   components/  SVG charts and shared UI
   views/       one file per page
   config.ts    ← Gemini key and model
+functions/
+  api/brief.ts Cloudflare Pages Function: writes the brief or story with Gemini on the server
 ```
 
 ## Sample data notice

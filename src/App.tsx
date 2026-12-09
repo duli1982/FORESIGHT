@@ -13,11 +13,12 @@ import PremortemView from './views/PremortemView';
 import BriefView from './views/BriefView';
 import LedgerView from './views/LedgerView';
 import DataView from './views/DataView';
+import StoryView from './views/StoryView';
 
-type ViewId = 'command' | 'workforce' | 'scenarios' | 'warnings' | 'radar' | 'skills' | 'premortem' | 'brief' | 'ledger' | 'data';
+type ViewId = 'command' | 'story' | 'workforce' | 'scenarios' | 'warnings' | 'radar' | 'skills' | 'premortem' | 'brief' | 'ledger' | 'data';
 
 const NAV: { group: string; items: { id: ViewId; label: string; icon: string }[] }[] = [
-  { group: 'Command', items: [{ id: 'command', label: 'Command center', icon: '◎' }, { id: 'brief', label: 'Executive brief', icon: '✦' }] },
+  { group: 'Command', items: [{ id: 'command', label: 'Command center', icon: '◎' }, { id: 'story', label: 'Story', icon: '❝' }, { id: 'brief', label: 'Executive brief', icon: '✦' }] },
   {
     group: 'Foresight',
     items: [
@@ -119,7 +120,8 @@ export default function App() {
           {view === 'premortem' && <PremortemView />}
           {view === 'brief' && <BriefView />}
           {view === 'ledger' && <LedgerView />}
-          {view === 'data' && <DataView />}
+          {view === 'data' && <DataView onLoaded={() => setView('story')} />}
+          {view === 'story' && <StoryView goData={() => setView('data')} />}
         </main>
       </div>
     </div>

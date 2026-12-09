@@ -1,16 +1,16 @@
 /**
  * Cloudflare Pages Function: POST /api/brief
  *
- * Writes the executive brief with Gemini on the server, so the API key stays a Cloudflare secret
- * and never reaches the browser. It only accepts FORESIGHT facts and always uses the fixed brief
- * prompt, so it can't be used as a general-purpose Gemini proxy.
+ * Writes the executive brief or the data story with Gemini on the server, so the API key stays a
+ * Cloudflare secret and never reaches the browser. It only accepts FORESIGHT facts and one of two
+ * fixed prompts, so it can't be used as a general-purpose Gemini proxy.
  *
  * Secrets / variables (Cloudflare dashboard → Pages project → Settings → Variables and Secrets):
  *   GEMINI_API_KEY  required, encrypted secret
  *   GEMINI_MODEL    optional, defaults to gemini-2.5-flash
  */
 import { callGemini } from '../../src/ai/geminiCall';
-import { buildPrompt, MAX_FACTS, MAX_FACT_CHARS, type Fact } from '../../src/ai/prompt';
+import { promptFor, MAX_FACTS, MAX_FACT_CHARS, type Fact, type PromptKind } from '../../src/ai/prompt';
 
 interface Env {
   GEMINI_API_KEY?: string;
@@ -36,8 +36,11 @@ export async function onRequestPost({ request, env }: Context): Promise<Response
   if (raw.length > 30_000) return json(413, { error: 'Request too large.' });
 
   let facts: Fact[];
+  let kind: PromptKind = 'brief';
   try {
-    const parsed = JSON.parse(raw) as { facts?: unknown };
+    const parsed = JSON.parse(raw) as { facts?: unknown; kind?: unknown };
+    if (parsed.kind !== undefined && parsed.kind !== 'brief' && parsed.kind !== 'story') throw new Error();
+    if (parsed.kind === 'story') kind = 'story';
     if (!Array.isArray(parsed.facts) || parsed.facts.length === 0 || parsed.facts.length > MAX_FACTS) throw new Error();
     facts = parsed.facts.map((f, i) => {
       const fact = f as Partial<Fact>;
@@ -45,12 +48,12 @@ export async function onRequestPost({ request, env }: Context): Promise<Response
       return { id: `F${i + 1}`, text: fact.text.slice(0, MAX_FACT_CHARS) };
     });
   } catch {
-    return json(400, { error: 'Expected { facts: [{ id, text }] }.' });
+    return json(400, { error: 'Expected { facts: [{ id, text }], kind?: "brief" | "story" }.' });
   }
 
   const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
   try {
-    const { system, user } = buildPrompt(facts);
+    const { system, user } = promptFor(kind, facts);
     const text = await callGemini({ apiKey: env.GEMINI_API_KEY, model, system, user, json: true });
     return json(200, { text, model });
   } catch (e) {

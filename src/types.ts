@@ -60,6 +60,14 @@ export interface Dataset {
   /** Last month that has actuals; forecasts start the month after. */
   asOf: Month;
   source: 'sample' | 'imported';
+  /** How an imported dataset was derived (shown on the Data and Story pages). */
+  meta?: DatasetMeta;
+}
+
+export interface DatasetMeta {
+  label: string;
+  mapping: { field: string; source: string; estimated: boolean }[];
+  notes: string[];
 }
 
 /** Levers a leader can pull in the scenario simulator. */

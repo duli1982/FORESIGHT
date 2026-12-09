@@ -7,7 +7,7 @@
  */
 import { GEMINI_API_KEY, GEMINI_MODEL } from '../config';
 import { callGemini } from './geminiCall';
-import { buildPrompt, type Fact } from './prompt';
+import { promptFor, type Fact, type PromptKind } from './prompt';
 
 export type GeminiMode = 'direct' | 'server' | 'off';
 
@@ -16,18 +16,18 @@ export function geminiMode(): GeminiMode {
   return GEMINI_API_KEY.trim() ? 'direct' : 'off';
 }
 
-/** Ask Gemini for a brief built from the given facts. Returns the raw model text and the model used. */
-export async function generateBrief(facts: Fact[], signal?: AbortSignal): Promise<{ text: string; model: string }> {
+/** Ask Gemini for a brief or a data story built from the given facts. Returns the raw model text and the model used. */
+export async function generateBrief(facts: Fact[], signal?: AbortSignal, kind: PromptKind = 'brief'): Promise<{ text: string; model: string }> {
   const mode = geminiMode();
   if (mode === 'off') throw new Error('No Gemini API key configured (see .env or src/config.ts).');
   if (mode === 'direct') {
-    const { system, user } = buildPrompt(facts);
+    const { system, user } = promptFor(kind, facts);
     return { text: await callGemini({ apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, system, user, json: true, signal }), model: GEMINI_MODEL };
   }
   const res = await fetch('/api/brief', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ facts }),
+    body: JSON.stringify({ facts, kind }),
     signal,
   });
   const body = (await res.json().catch(() => ({}))) as { text?: string; model?: string; error?: string };

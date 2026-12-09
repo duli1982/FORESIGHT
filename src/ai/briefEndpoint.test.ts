@@ -41,6 +41,16 @@ describe('POST /api/brief (Cloudflare function)', () => {
     expect(String(init.body)).toContain('strategy advisor');
   });
 
+  it('writes the story with the fixed story prompt, and rejects unknown kinds', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{}' }] } }] })));
+    vi.stubGlobal('fetch', fetchMock);
+    const res = await onRequestPost({ request: req({ facts, kind: 'story' }), env: { GEMINI_API_KEY: 'k' } });
+    expect(res.status).toBe(200);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(init.body)).toContain('what happened');
+    expect((await onRequestPost({ request: req({ facts, kind: 'poem' }), env: { GEMINI_API_KEY: 'k' } })).status).toBe(400);
+  });
+
   it('passes Gemini errors back without leaking the key', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'quota exceeded' } }), { status: 429 })));
     const res = await onRequestPost({ request: req({ facts }), env: { GEMINI_API_KEY: 'secret-key' } });
